@@ -95,6 +95,41 @@ describe("validateCliOverrides", () => {
       /session/,
     );
   });
+
+  it("memory は単位付き表記を受け付け、小文字に正規化する", () => {
+    assert.equal(validateCliOverrides({ memory: "8g" }).memory, "8g");
+    assert.equal(validateCliOverrides({ memory: "512M" }).memory, "512m");
+    assert.equal(validateCliOverrides({ memory: "1T" }).memory, "1t");
+  });
+
+  it("memory の単位なし数値は拒否する(裸の整数はバイト扱いになるため)", () => {
+    assert.throws(
+      () => validateCliOverrides({ memory: "4096" }),
+      /memory/,
+    );
+  });
+
+  it("memory の小数・0・複合単位・シェルメタ文字は拒否する", () => {
+    for (const value of ["1.5g", "0g", "8gb", "8g;rm -rf /", "-1g", "8 g", ""]) {
+      assert.throws(
+        () => validateCliOverrides({ memory: value }),
+        /memory/,
+        `'${value}' は拒否される`,
+      );
+    }
+  });
+
+  it("memory の桁あふれ(Infinity / 安全整数外)は拒否する", () => {
+    // 極端な桁数は Number.parseInt が Infinity になり、素通しすると
+    // container 起動時まで不正値が露見しないため、設定検証で落とす。
+    for (const value of [`${"9".repeat(400)}g`, "999999999999999999t"]) {
+      assert.throws(
+        () => validateCliOverrides({ memory: value }),
+        /memory/,
+        `'${value.slice(0, 20)}...' は拒否される`,
+      );
+    }
+  });
 });
 
 // ===== credentialKeys と CLI / Project の整合性 =====

@@ -24,6 +24,7 @@ import {
   parseCredentialKeys,
   requireAllowedCredentialName,
   requireCredentialName,
+  requireMemorySize,
   requireSafeId,
   toPlainObject,
   validateProjectKey,
@@ -207,6 +208,8 @@ const parseProfiles = (
 // オブジェクト形式の value から ProjectConfig を組み立てる。
 // session フィールドは廃止(pi 標準の pi -c / --session で代替。docs/adr/0005 参照)のため
 // 読み飛ばす(検証もしない)。後方互換: 旧形式の session が残っていてもエラーにしない。
+// memory は container run の --memory に渡すサンドボックスのメモリ量で、
+// 未指定ならフラグを渡さずランタイムの既定に委ねる(docs/adr/0012 参照)。
 export const parseProjectObjectValue = (
   configPath: string,
   key: string,
@@ -221,6 +224,9 @@ export const parseProjectObjectValue = (
   }
   if ("apiKeyEnv" in obj) {
     config.apiKeyEnv = requireSafeId({ configPath, fieldName: "apiKeyEnv", key, pattern: SAFE_ENV_NAME_PATTERN, rawValue: obj.apiKeyEnv });
+  }
+  if ("memory" in obj) {
+    config.memory = requireMemorySize({ configPath, fieldName: "memory", key, rawValue: obj.memory });
   }
   return config;
 };
@@ -240,11 +246,11 @@ export const parseProjectEntry = (
     return parseProjectObjectValue(configPath, key, value as Record<string, unknown>);
   }
   throw new Error(
-    `設定ファイル ${configPath} の値が無効です: ${key} = ${JSON.stringify(value)} (オブジェクト { provider?, model?, apiKeyEnv? } が必要。旧形式のセッション ID 文字列も空設定として読み飛ばされます)`,
+    `設定ファイル ${configPath} の値が無効です: ${key} = ${JSON.stringify(value)} (オブジェクト { provider?, model?, apiKeyEnv?, memory? } が必要。旧形式のセッション ID 文字列も空設定として読み飛ばされます)`,
   );
 };
 
-// projects ブロックをパース・検証。provider / model / apiKeyEnv は任意。
+// projects ブロックをパース・検証。provider / model / apiKeyEnv / memory は任意。
 // session は廃止(読み飛ばし)。旧形式の文字列値も空設定として受付(後方互換)。
 const parseProjects = (
   configPath: string,

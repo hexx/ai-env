@@ -75,7 +75,11 @@
       // opencode-go / opencode は OPENCODE_API_KEY、openai は OPENAI_API_KEY。
       // 別用途のキー(LLM_API_KEY 等)を渡すと pi は --api-key を環境変数より
       // 優先するため、正しいキーが env にあっても 401 Invalid credential になる。
-      "apiKeyEnv": "OPENCODE_API_KEY"
+      "apiKeyEnv": "OPENCODE_API_KEY",
+      // サンドボックスのメモリ量(container run --memory)。
+      // 未指定だと Apple Container の既定(1 GiB)になり、tsc / oxlint / テストが
+      // OOM しやすいので、このプロジェクトは 8 GiB を割り当てる。
+      "memory": "8g"
     },
     "mindmap": {
       "model": "deepseek-v4-flash:high"

@@ -10,6 +10,8 @@
 //  - redactSecrets による API_KEY/TOKEN 値のマスキング
 //  - buildVolumeArgs による SSH 鍵の :ro 読み取り専用マウント保証
 //  - buildEnvArgs / buildContainerArgs の引数組み立て
+//  - buildMemoryArgs / resolveSandboxMemory / attachMemoryWarning による
+//    サンドボックスのメモリ量解決
 //  - detectProfileName によるパスセグメントベースのプロファイル自動判別
 //  - requireEnv / handleError / isMacOS の基本動作
 //  - getCredential / getHostIp / loadCredentials / runContainer の依存性注入モックテスト
@@ -20,12 +22,14 @@ import {
   CREDENTIAL_SOURCES,
   IMAGE_NAME,
   SECRET_ENV_PATTERN,
+  attachMemoryWarning,
   buildAttachArgs,
   buildContainerArgs,
   buildContainerName,
   buildContainerProcessEnv,
   buildCredentialProcessEnv,
   buildEnvArgs,
+  buildMemoryArgs,
   buildPiSessionEnvArgs,
   buildVolumeArgs,
   findContainerByLabel,
@@ -39,6 +43,7 @@ import {
   requireEnv,
   runContainer,
   resolveRequiredApiKeyEnv,
+  resolveSandboxMemory,
   validateFlagCombination,
   type Credentials,
   type PartialCredentials,
@@ -608,7 +613,12 @@ describe("findContainerByLabel", () => {
 
 describe("buildContainerArgs", () => {
   it("IMAGE_NAME を含む container run コマンドを組み立てる", () => {
-    const args = buildContainerArgs([], [], "echo hello");
+    const args = buildContainerArgs({
+      envArgs: [],
+      initScript: "echo hello",
+      memory: undefined,
+      volumeArgs: [],
+    });
     assert.equal(args[0], "run");
     assert.ok(args.includes("-it"));
     assert.ok(args.includes("--rm"));
@@ -617,11 +627,12 @@ describe("buildContainerArgs", () => {
   });
 
   it("envArgs / volumeArgs を展開した順序で配置する", () => {
-    const args = buildContainerArgs(
-      ["--env=A=1", "--env=B=2"],
-      ["--volume=/x:/y"],
-      "echo",
-    );
+    const args = buildContainerArgs({
+      envArgs: ["--env=A=1", "--env=B=2"],
+      initScript: "echo",
+      memory: undefined,
+      volumeArgs: ["--volume=/x:/y"],
+    });
     const envIdx = args.indexOf("--env=A=1");
     const volIdx = args.indexOf("--volume=/x:/y");
     const entryIdx = args.indexOf("--entrypoint");
@@ -630,7 +641,13 @@ describe("buildContainerArgs", () => {
   });
 
   it("hostProjectName が指定された場合、--label ai-env.project=... を含む", () => {
-    const args = buildContainerArgs(["--env=A=1"], ["--volume=/x:/y"], "echo", "my-project");
+    const args = buildContainerArgs({
+      envArgs: ["--env=A=1"],
+      hostProjectName: "my-project",
+      initScript: "echo",
+      memory: undefined,
+      volumeArgs: ["--volume=/x:/y"],
+    });
     const labelIdx = args.indexOf("--label");
     assert.ok(labelIdx > 0, "--label が含まれる");
     assert.equal(args[labelIdx + 1], "ai-env.project=my-project");
@@ -640,8 +657,95 @@ describe("buildContainerArgs", () => {
   });
 
   it("hostProjectName が未指定の場合、--label を含まない", () => {
-    const args = buildContainerArgs([], [], "echo");
+    const args = buildContainerArgs({
+      envArgs: [],
+      initScript: "echo",
+      memory: undefined,
+      volumeArgs: [],
+    });
     assert.ok(!args.includes("--label"), "--label が含まれない");
+  });
+
+  it("memory が指定された場合、--memory <size> を含む", () => {
+    const args = buildContainerArgs({
+      envArgs: [],
+      initScript: "echo",
+      memory: "8g",
+      volumeArgs: [],
+    });
+    const memoryIdx = args.indexOf("--memory");
+    assert.ok(memoryIdx > 0, "--memory が含まれる");
+    assert.equal(args[memoryIdx + 1], "8g");
+    // 値の隣に別のフラグが混入しない配置であること
+    assert.ok(!args[memoryIdx + 1]!.startsWith("--"), "値の直後は値である");
+  });
+
+  it("memory が未指定なら --memory を含まない(container の既定に委ねる)", () => {
+    const args = buildContainerArgs({
+      envArgs: [],
+      initScript: "echo",
+      memory: undefined,
+      volumeArgs: [],
+    });
+    assert.ok(!args.includes("--memory"), "--memory を含まない");
+  });
+});
+
+// ===== buildMemoryArgs =====
+
+describe("buildMemoryArgs", () => {
+  it("未指定なら空配列を返す", () => {
+    assert.deepEqual(buildMemoryArgs(undefined), []);
+  });
+
+  it("指定値は --memory と値のペアになる", () => {
+    assert.deepEqual(buildMemoryArgs("512m"), ["--memory", "512m"]);
+  });
+});
+
+// ===== resolveSandboxMemory =====
+
+describe("resolveSandboxMemory", () => {
+  it("CLI 指定が Project 設定より優先される", () => {
+    const memory = resolveSandboxMemory({
+      cliMemory: "16g",
+      hostProjectName: "ai-env",
+      projects: { "ai-env": { memory: "8g" } },
+    });
+    assert.equal(memory, "16g");
+  });
+
+  it("CLI 未指定なら Project 設定を使う", () => {
+    const memory = resolveSandboxMemory({
+      cliMemory: undefined,
+      hostProjectName: "ai-env",
+      projects: { "ai-env": { memory: "8g" } },
+    });
+    assert.equal(memory, "8g");
+  });
+
+  it("どちらも無ければ undefined(ランタイム既定に委ねる)", () => {
+    const memory = resolveSandboxMemory({
+      cliMemory: undefined,
+      hostProjectName: "ai-env",
+      projects: { "ai-env": {} },
+    });
+    assert.equal(memory, undefined);
+  });
+});
+
+// ===== attachMemoryWarning =====
+
+describe("attachMemoryWarning", () => {
+  it("CLI で --memory を指定した場合だけ警告する", () => {
+    const warning = attachMemoryWarning("8g");
+    assert.ok(warning, "警告が返る");
+    assert.match(warning!, /--attach/);
+    assert.match(warning!, /反映されません/);
+  });
+
+  it("CLI 未指定なら警告しない(Project 設定の attach でノイズを出さない)", () => {
+    assert.equal(attachMemoryWarning(undefined), undefined);
   });
 });
 

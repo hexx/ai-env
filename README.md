@@ -1,6 +1,6 @@
 # ai-env
 
-私専用のAI開発用Dockerサンドボックス環境を簡単に起動するためのCLIツール。
+私専用の AI 開発用サンドボックス（Apple Container）環境を簡単に起動するための CLI ツール。
 
 ## 概要
 
@@ -11,7 +11,7 @@ macOS ホスト上から、Keychain や `gh auth token` から動的にクレデ
 
 - Node.js >= 20
 - macOS (Keychain アクセスに `security` コマンドを使用)
-- Docker
+- Apple Container（`container` CLI）
 - `gh` CLI (GitHub トークン取得用)
 
 ## インストール
@@ -31,7 +31,7 @@ npm install -g .
 ai-env
 ```
 
-## Dockerイメージのビルド
+## イメージのビルド
 
 `pi-sandbox` イメージはリポジトリの `Dockerfile` からビルドする:
 
@@ -54,6 +54,35 @@ container build --build-arg CACHEBUST=$(date +%s) -t pi-sandbox .
 
 `CACHEBUST` の値を変えると npm インストール以降のレイヤー（playwright / ctx / pm2 /
 herdr / rtk）が再実行される。apt（gh）と uv は対象外（詳細は `docs/spec/0004-cachebust.md`）。
+
+## サンドボックスのメモリ
+
+サンドボックス（`container run`）のメモリ量は、次の順で決定される。
+
+1. CLI `--memory <size>`
+2. `projects.<プロジェクト名>.memory`
+3. どちらも未指定なら `--memory` を渡さない
+
+3 のときは Apple Container の既定（1 GiB）と `~/.config/container/config.toml` の
+`[container] memory` がそのまま適用される。ai-env は独自の既定値を持たない
+（理由は [ADR 0012](./docs/adr/0012-sandbox-memory-opt-in.md)）。
+
+値は 1 以上の整数 + 単位 `b` / `k` / `m` / `g` / `t`（例: `8g`, `512m`）。
+大文字は小文字に正規化される。`4096` のような単位なし指定は、container がバイトとして
+解釈してしまうため拒否する。
+
+```jsonc
+{
+  "projects": {
+    // tsc / oxlint / テストを回すプロジェクトは 8 GiB などにしておく
+    "ai-env": { "memory": "8g" }
+  }
+}
+```
+
+メモリ量は**コンテナ作成時に確定する**ため、`--attach` では変更できない。
+`--attach` と `--memory` を併用すると、反映されない旨の警告が stderr に出る
+（Project 設定由来の `memory` では警告しない）。変更するにはコンテナを作り直す。
 
 ## Ctx の Pi 履歴取り込み
 
@@ -170,7 +199,8 @@ Index Data の鮮度や Pi 履歴ソースの状態を確認する場合は、�
     "ai-env": {
       "provider": "opencode-go",
       "model": "minimax-m3",
-      "apiKeyEnv": "OPENCODE_API_KEY"
+      "apiKeyEnv": "OPENCODE_API_KEY",
+      "memory": "8g"
     },
     "mindmap": {}
   }
@@ -180,7 +210,7 @@ Index Data の鮮度や Pi 履歴ソースの状態を確認する場合は、�
 * `profiles`: 仕事用 / プライベート用など用途別のプロファイル。`credentialKeys` は必須で、このProfileへ取得・注入してよいクレデンシャル名を列挙する。`OCR_LLM_TOKEN_KEY` と `apiKeyEnv` は必ずこの一覧に含める。
 * `provider` / `model` / `apiKeyEnv`: Profileの任意のデフォルト値。プロジェクト側で未指定の場合に使われる。今回、OpenAI / GPT-5.6 Luna / Z.AI Platform API をデフォルトには設定していない。
 * `apiKeyEnv` は選んだ `provider` が受け付けるキーを指定する(`opencode-go` / `opencode` → `OPENCODE_API_KEY`、`openai` → `OPENAI_API_KEY`、`zai-platform` → `ZAI_PLATFORM_API_KEY`)。別用途のキー(例: `opencode-go` に `LLM_API_KEY`)を渡すと、pi は `--api-key` を環境変数より優先するため、正しいキーがコンテナ内の env にあっても `401: {"type":"authentication_error","message":"Invalid credential"}` で失敗する。
-* `projects`: プロジェクトごとの pi 起動設定。`provider` / `model` / `apiKeyEnv` を任意で指定し、未指定時はプロファイルのデフォルト値にフォールバックする。`apiKeyEnv` はコンテナ内の API キー用環境変数名で、Profileの `credentialKeys` に含まれていなければならない。旧形式の `session` フィールド(セッション ID)は廃止されたが、後方互換のため読み飛ばされる(セッション再開は `pi -c` が担う)。
+* `projects`: プロジェクトごとの pi 起動設定。`provider` / `model` / `apiKeyEnv` / `memory` を任意で指定し、`provider` / `model` / `apiKeyEnv` は未指定時プロファイルのデフォルト値にフォールバックする。`apiKeyEnv` はコンテナ内の API キー用環境変数名で、Profileの `credentialKeys` に含まれていなければならない。`memory` はサンドボックスのメモリ量（例: `"8g"`）で、未指定ならランタイムの既定に委ねる。旧形式の `session` フィールド(セッション ID)は廃止されたが、後方互換のため読み飛ばされる(セッション再開は `pi -c` が担う)。
 * `OCR_LLM_TOKEN_KEY`: `CREDENTIAL_SOURCES` に登録されたキー名を指定。`credentials[OCR_LLM_TOKEN_KEY]` の値が `--env=OCR_LLM_TOKEN=...` に注入される。
 * `OCR_LLM_MODEL`: 選んだエンドポイントのモデル一覧に存在する ID を指定する。OpenCode zen/go の既定は `mimo-v2.6-pro`。
 * `OCR_LLM_EXTRA_HEADERS`: 任意。ocr が LLM へ送る追加ヘッダーを `name=value` のカンマ区切りで指定し、`--env=OCR_LLM_EXTRA_HEADERS=...` として注入される。OpenCode zen/go は `x-opencode-session` がないと `400 MissingSessionID` で拒否するため、`x-opencode-session=<任意の識別子>` を設定する。
@@ -197,8 +227,9 @@ Index Data の鮮度や Pi 履歴ソースの状態を確認する場合は、�
 | `--provider <p>` | `pi` の `--provider` を上書き。`--bash` 時は `PI_PROVIDER` 環境変数として export。 |
 | `--model <m>` | `pi` の `--model` を上書き(`model:thinkingLevel` 形式可)。`--bash` 時は `PI_MODEL` 環境変数として export。 |
 | `--api-key-env <envName>` | `pi` の `--api-key` で参照するコンテナ内環境変数名を上書き。`--bash` 時は `PI_API_KEY_ENV` 環境変数として export。 |
+| `--memory <size>` | サンドボックスのメモリ量を上書き（例: `8g`, `512m`）。省略時は Project 設定 `memory`、それも無ければ container の既定に従う。`--attach` では反映されない。 |
 
-値の優先順位は **CLI > Project > Profile**。
+値の優先順位は **CLI > Project > Profile**（`memory` は Profile を持たず **CLI > Project**）。
 
 * `ai-env` (デフォルト起動) は `pi -c` でそのプロジェクトの前回セッションを続行する(セッションがなければ pi が新規作成)。`ai-env --new` は新しいセッションで起動する。
 * `provider` / `model` / `apiKeyEnv` は CLI > Project > Profile の順で解決され、`pi` のフラグとして渡される。

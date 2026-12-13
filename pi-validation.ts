@@ -7,6 +7,7 @@ import {
   SAFE_ENV_NAME_PATTERN,
   SAFE_ENV_PATTERN,
   SAFE_EXTRA_HEADERS_PATTERN,
+  SAFE_MEMORY_PATTERN,
   SAFE_MODEL_PATTERN,
   SAFE_SHELL_PATTERN,
   type CredentialName,
@@ -33,6 +34,7 @@ const PATTERN_DESCRIPTIONS = new Map<RegExp, string>([
   [SAFE_ENV_PATTERN, "英数字・ハイフン・アンダースコア・ピリオド・コロン・スラッシュ等(URL 用)"],
   [SAFE_EXTRA_HEADERS_PATTERN, "英数字・ハイフン・アンダースコア・ピリオド・コロン・スラッシュ等 + カンマ(ヘッダー用)"],
   [SAFE_ENV_NAME_PATTERN, "英字またはアンダースコア始まり + 英数字とアンダースコア(POSIX 環境変数名)"],
+  [SAFE_MEMORY_PATTERN, "1 以上の整数 + 単位 b/k/m/g/t(例: 8g)"],
 ]);
 
 // 非空文字列を要求し、指定された pattern を満たすことを検証。
@@ -58,6 +60,38 @@ export const requireSafeId = (params: {
     );
   }
   return rawValue;
+};
+
+// メモリ量を検証し、小文字に正規化した表記を返す。
+// container は単位のない整数をバイトとして解釈するため、単位必須・1 以上を要求する。
+// 例: "8g" / "512M"。"1.5g" / "4096" / "8gb" は拒否する。
+// 桁数が極端に多い値は Number.parseInt が Infinity になるため、
+// バイト換算して Number.isSafeInteger で上限を検証し、container 起動時の
+// エラーではなく設定検証のエラーとして落とす。
+const MEMORY_UNIT_BYTES: Record<string, number> = {
+  b: 1,
+  g: 1024 ** 3,
+  k: 1024,
+  m: 1024 ** 2,
+  t: 1024 ** 4,
+};
+
+export const requireMemorySize = (params: {
+  configPath: string;
+  fieldName: string;
+  key: string;
+  rawValue: unknown;
+}): string => {
+  const value = requireSafeId({ ...params, pattern: SAFE_MEMORY_PATTERN });
+  const normalized = value.toLowerCase();
+  const unitBytes = MEMORY_UNIT_BYTES[normalized.slice(-1)] ?? 0;
+  const bytes = Number.parseInt(normalized, 10) * unitBytes;
+  if (!Number.isSafeInteger(bytes) || bytes <= 0) {
+    throw new Error(
+      `設定ファイル ${params.configPath} の値が無効です: ${params.key}.${params.fieldName} = ${JSON.stringify(value)} (1 以上かつサポート範囲内の値を指定してください)`,
+    );
+  }
+  return normalized;
 };
 
 // CREDENTIAL_NAMES に登録されたクレデンシャル名であることを検証。
@@ -208,19 +242,33 @@ export const toPlainObject = (
 
 // ===== CLI オプション検証 =====
 
-// CLI オプション (--provider / --model / --api-key-env / --session) を既存の
+// CLI オプション (--provider / --model / --api-key-env / --session / --memory) を既存の
 // SAFE_*_PATTERN で検証する。undefined は未指定としてそのまま返す。
 // 検証エラー時は Error を投げる。
 // index.ts 側で parse 前に呼び、cli* 値を安全な形に正規化する用途を想定。
 // session は pi のセッション ID (部分 ID 可) であり、pi 自身の検証と同一文字セットの
 // SAFE_SHELL_PATTERN で検証する。
+// memory は container へそのまま渡るため、単位付き表記に限定して正規化する。
 export const validateCliOverrides = (params: {
   provider?: string;
   model?: string;
   apiKeyEnv?: string;
   session?: string;
-}): { provider?: string; model?: string; apiKeyEnv?: string; session?: string } => {
-  const result: { provider?: string; model?: string; apiKeyEnv?: string; session?: string } = {};
+  memory?: string;
+}): {
+  provider?: string;
+  model?: string;
+  apiKeyEnv?: string;
+  session?: string;
+  memory?: string;
+} => {
+  const result: {
+    provider?: string;
+    model?: string;
+    apiKeyEnv?: string;
+    session?: string;
+    memory?: string;
+  } = {};
   if (params.provider !== undefined) {
     result.provider = requireSafeId({
       configPath: "<cli>",
@@ -255,6 +303,14 @@ export const validateCliOverrides = (params: {
       key: "--session",
       pattern: SAFE_SHELL_PATTERN,
       rawValue: params.session,
+    });
+  }
+  if (params.memory !== undefined) {
+    result.memory = requireMemorySize({
+      configPath: "<cli>",
+      fieldName: "memory",
+      key: "--memory",
+      rawValue: params.memory,
     });
   }
   return result;

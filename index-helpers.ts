@@ -73,6 +73,9 @@ export interface RunContext {
   home: string;
   hostIp: string;
   hostProjectName: string;
+  // CLI の --memory <size> で直接指定されたサンドボックスのメモリ量。
+  // Project 設定の memory との解決は resolveSandboxMemory が担う。
+  memory: string | undefined;
   profile: ProfileConfig;
   profileName: string;
   projects: Record<string, ProjectConfig>;
@@ -372,27 +375,35 @@ export const buildVolumeArgs = (home: string, projectName: string): string[] => 
   `--volume=${home}/.ctx:${CONTAINER_CTX}`,
 ];
 
-export const buildContainerArgs = (
-  envArgs: string[],
-  volumeArgs: string[],
-  initScript: string,
-  hostProjectName?: string,
-): string[] => {
-  const labelArgs = hostProjectName
-    ? ["--label", `ai-env.project=${hostProjectName}`]
+// サンドボックスのメモリ量を container に渡す。未指定なら何も渡さず、
+// Apple Container の既定(1 GiB)や ~/.config/container/config.toml の
+// [container] memory を上書きしない(docs/adr/0012)。
+export const buildMemoryArgs = (memory: string | undefined): string[] =>
+  memory === undefined ? [] : ["--memory", memory];
+
+export const buildContainerArgs = (params: {
+  envArgs: string[];
+  hostProjectName?: string;
+  initScript: string;
+  memory: string | undefined;
+  volumeArgs: string[];
+}): string[] => {
+  const labelArgs = params.hostProjectName
+    ? ["--label", `ai-env.project=${params.hostProjectName}`]
     : [];
   return [
     "run",
     "-it",
     "--rm",
-    ...envArgs,
-    ...volumeArgs,
+    ...buildMemoryArgs(params.memory),
+    ...params.envArgs,
+    ...params.volumeArgs,
     ...labelArgs,
     "--entrypoint",
     "/bin/bash",
     IMAGE_NAME,
     "-c",
-    initScript,
+    params.initScript,
   ];
 };
 
@@ -591,8 +602,29 @@ export const resolveRequiredApiKeyEnv = (params: {
   return undefined;
 };
 
+// サンドボックスのメモリ量を解決する。CLI が最優先で、未指定なら Project、
+// どちらもなければ undefined(container 側の既定に委ねる)。
+export const resolveSandboxMemory = (params: {
+  cliMemory: string | undefined;
+  hostProjectName: string;
+  projects: Record<string, ProjectConfig>;
+}): string | undefined =>
+  params.cliMemory ?? params.projects[params.hostProjectName]?.memory;
+
+// --attach は既存コンテナに入るだけで、作成済みのメモリ量は変えられない。
+// 明示的に --memory を渡したときだけ警告する(Project 設定由来では警告しない。
+// attach のたびに同じ警告が出てノイズになるため)。
+export const attachMemoryWarning = (
+  cliMemory: string | undefined,
+): string | undefined =>
+  cliMemory === undefined
+    ? undefined
+    : `警告: --memory ${cliMemory} は指定されましたが、--attach は既存コンテナに入るため反映されません。メモリ量を変えるにはコンテナを作り直してください。`;
+
 export const runContainerCommand = (ctx: RunContext): number => {
   if (ctx.attachMode) {
+    const warning = attachMemoryWarning(ctx.memory);
+    if (warning !== undefined) console.error(warning);
     return attachToContainer(ctx.hostProjectName, buildContainerProcessEnv(ctx.bashMode));
   }
   const requiredApiKeyEnv = resolveRequiredApiKeyEnv({
@@ -632,7 +664,17 @@ export const runContainerCommand = (ctx: RunContext): number => {
     projects: ctx.projects,
     workdir: projectWorkspacePath(ctx.hostProjectName),
   });
-  const containerArgs = buildContainerArgs(envArgs, volumeArgs, initScript, ctx.hostProjectName);
+  const containerArgs = buildContainerArgs({
+    envArgs,
+    hostProjectName: ctx.hostProjectName,
+    initScript,
+    memory: resolveSandboxMemory({
+      cliMemory: ctx.memory,
+      hostProjectName: ctx.hostProjectName,
+      projects: ctx.projects,
+    }),
+    volumeArgs,
+  });
   console.error(`$ container ${redactSecrets(containerArgs).join(" ")}`);
   return runContainer(containerArgs, env);
 };
@@ -641,6 +683,7 @@ export const prepareEnvironment = (params: {
   apiKeyEnv: string | undefined;
   attachMode: boolean;
   bashMode: boolean;
+  memory: string | undefined;
   model: string | undefined;
   newMode: boolean;
   provider: string | undefined;
@@ -690,6 +733,7 @@ export const prepareEnvironment = (params: {
     home,
     hostIp: getHostIp(),
     hostProjectName,
+    memory: params.memory,
     profile,
     profileName,
     projects: aiEnvConfig.projects,
