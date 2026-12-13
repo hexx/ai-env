@@ -102,6 +102,13 @@ export const CREDENTIAL_SOURCES: CredentialSource[] = [
     file: "security",
     name: "JINA_API_KEY",
   },
+  // LiteLLM ゲートウェイ用の鍵。LLM_API_KEY と混在させず、ゲートウェイの
+  // ローテーションをホストの Keychain 側で独立して行えるようにする。
+  {
+    args: ["find-generic-password", "-s", "LITELLM_API_KEY", "-w"],
+    file: "security",
+    name: "LITELLM_API_KEY",
+  },
   {
     args: ["find-generic-password", "-s", "LLM_API_KEY", "-w"],
     file: "security",
@@ -126,6 +133,13 @@ export const CREDENTIAL_SOURCES: CredentialSource[] = [
     args: ["find-generic-password", "-s", "QWEN_TOKEN_PLAN_API_KEY", "-w"],
     file: "security",
     name: "QWEN_TOKEN_PLAN_API_KEY",
+  },
+  // 仕事用サンドボックス専用の鍵。個人用のキーとは別の Keychain サービスで管理し、
+  // Profile の credentialKeys で必要なプロファイルだけに許可する。
+  {
+    args: ["find-generic-password", "-s", "WORK_API_KEY", "-w"],
+    file: "security",
+    name: "WORK_API_KEY",
   },
   {
     args: [

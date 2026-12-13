@@ -105,13 +105,19 @@ Index Data の鮮度や Pi 履歴ソースの状態を確認する場合は、�
 | `QWEN_TOKEN_PLAN_API_KEY` | macOS Keychain |
 | `OPENCODE_API_KEY` | macOS Keychain |
 | `OPENROUTER_API_KEY` | macOS Keychain |
+| `LITELLM_API_KEY` | macOS Keychain |
 | `LLM_API_KEY` | macOS Keychain |
 | `OPENAI_API_KEY` | macOS Keychain |
 | `JINA_API_KEY` | macOS Keychain |
 | `ZAI_PLATFORM_API_KEY` | macOS Keychain |
+| `WORK_API_KEY` | macOS Keychain |
 | `GH_TOKEN` | `gh auth token` |
 
 `ZAI_PLATFORM_API_KEY` は Z.AI **Platform API**(従量課金)用のキーで、pi 組み込みの `zai`(Z.AI **Coding Plan**・定額)が使う `ZAI_API_KEY` とは**別物**である。ai-env は後者を登録しない(課金経路を混線させないため。[docs/adr/0011](./docs/adr/0011-credential-allowlist-only-route.md)も参照)。
+
+`LITELLM_API_KEY` は LiteLLM ゲートウェイ(OpenAI 互換)専用のキーで、`LLM_API_KEY` の代替ではなく別枠で登録する。`~/.pi/agent/models.json` で provider(例: `litellm`)を宣言し、Project の `apiKeyEnv` に `LITELLM_API_KEY` を指定して使う。ゲートウェイの鍵をローテーションするときはホストの Keychain だけを更新すればよい。
+
+`WORK_API_KEY` は仕事用サンドボックス専用のキー。他のキーと同じく `CREDENTIAL_NAMES` に登録済みだが、`pi-private` の `credentialKeys` には含めない(仕事用の鍵を個人用サンドボックスへ渡さないため。[docs/adr/0010](./docs/adr/0010-profile-credential-allowlist.md) 参照)。なお設定ファイルが存在しない場合の `getDefaultConfig()` は登録済み全キーを許可するため、仕事用キーを渡したくない場合は設定ファイルを作成して `pi-work` の `credentialKeys` だけに列挙すること。
 
 ## pi セッション再開設定
 
@@ -144,6 +150,7 @@ Index Data の鮮度や Pi 履歴ソースの状態を確認する場合は、�
         "DEEPSEEK_API_KEY",
         "GH_TOKEN",
         "JINA_API_KEY",
+        "LITELLM_API_KEY",
         "LLM_API_KEY",
         "OPENAI_API_KEY",
         "OPENCODE_API_KEY",

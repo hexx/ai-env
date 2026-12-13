@@ -61,11 +61,13 @@ const sampleCredentials = (): Credentials => ({
   DEEPSEEK_API_KEY: "sk-ds-123",
   GH_TOKEN: "ghp_abc123",
   JINA_API_KEY: "jina-xyz789",
+  LITELLM_API_KEY: "sk-litellm-000",
   LLM_API_KEY: "sk-llm-xyz",
   OPENAI_API_KEY: "sk-openai-123",
   OPENCODE_API_KEY: "sk-oc-999",
   OPENROUTER_API_KEY: "sk-or-555",
   QWEN_TOKEN_PLAN_API_KEY: "qwen-888",
+  WORK_API_KEY: "work-321",
   XIAOMI_TOKEN_PLAN_SGP_API_KEY: "xmi-777",
   ZAI_PLATFORM_API_KEY: "zai-424",
 });
@@ -283,7 +285,7 @@ describe("buildEnvArgs", () => {
     );
   });
 
-  it("許可された全クレデンシャルが env 引数として含まれる(全 18 個)", () => {
+  it("許可された全クレデンシャルが env 引数として含まれる(全 20 個)", () => {
     const envArgs = buildEnvArgs({
       credentials: sampleCredentials(),
       herdrPaneId: "pane-1",
@@ -292,7 +294,7 @@ describe("buildEnvArgs", () => {
       profile: sampleProfile(),
     });
     const envCount = envArgs.filter((a) => a.startsWith("--env=")).length;
-    assert.equal(envCount, 18, "18 個の --env 引数");
+    assert.equal(envCount, 20, "20 個の --env 引数");
   });
 
   it("PartialCredentials(一部欠落)でもエラーなく組み立て、欠落した値の env は省略する", () => {
@@ -786,18 +788,21 @@ describe("getHostIp", () => {
 describe("loadCredentials", () => {
   it("CREDENTIAL_SOURCES にある全クレデンシャルを名前付きで取得する", () => {
     // 取得順: BRAVE_SEARCH_API_KEY, DEEPSEEK_API_KEY, GH_TOKEN, JINA_API_KEY,
-    //        LLM_API_KEY, OPENAI_API_KEY, OPENCODE_API_KEY, OPENROUTER_API_KEY,
-    //        QWEN_TOKEN_PLAN_API_KEY, XIAOMI_TOKEN_PLAN_SGP_API_KEY, ZAI_PLATFORM_API_KEY
+    //        LITELLM_API_KEY, LLM_API_KEY, OPENAI_API_KEY, OPENCODE_API_KEY,
+    //        OPENROUTER_API_KEY, QWEN_TOKEN_PLAN_API_KEY, WORK_API_KEY,
+    //        XIAOMI_TOKEN_PLAN_SGP_API_KEY, ZAI_PLATFORM_API_KEY
     const exec = makeExecMock([
       "brave-val",
       "sk-ds",
       "ghp_abc",
       "jina-val",
+      "sk-litellm",
       "sk-llm",
       "sk-openai",
       "sk-oc",
       "sk-or",
       "qwen-888",
+      "work-key",
       "xmi-777",
       "zai-424",
     ]);
@@ -806,11 +811,13 @@ describe("loadCredentials", () => {
     assert.equal(creds.DEEPSEEK_API_KEY, "sk-ds");
     assert.equal(creds.GH_TOKEN, "ghp_abc");
     assert.equal(creds.JINA_API_KEY, "jina-val");
+    assert.equal(creds.LITELLM_API_KEY, "sk-litellm");
     assert.equal(creds.LLM_API_KEY, "sk-llm");
     assert.equal(creds.OPENAI_API_KEY, "sk-openai");
     assert.equal(creds.OPENCODE_API_KEY, "sk-oc");
     assert.equal(creds.OPENROUTER_API_KEY, "sk-or");
     assert.equal(creds.QWEN_TOKEN_PLAN_API_KEY, "qwen-888");
+    assert.equal(creds.WORK_API_KEY, "work-key");
     assert.equal(creds.XIAOMI_TOKEN_PLAN_SGP_API_KEY, "xmi-777");
     assert.equal(creds.ZAI_PLATFORM_API_KEY, "zai-424");
   });
@@ -828,21 +835,37 @@ describe("loadCredentials", () => {
       warnings.push(msg);
     };
     try {
-      // 5 番目(LLM_API_KEY)だけ空文字を返すモック
+      // 5 番目(LITELLM_API_KEY)だけ空文字を返すモック
       // BRAVE_SEARCH_API_KEY, DEEPSEEK_API_KEY, GH_TOKEN, JINA_API_KEY,
-      // LLM_API_KEY, OPENAI_API_KEY, OPENCODE_API_KEY, OPENROUTER_API_KEY,
-      // QWEN_TOKEN_PLAN_API_KEY, XIAOMI_TOKEN_PLAN_SGP_API_KEY, ZAI_PLATFORM_API_KEY
-      const exec = makeExecMock(["v0", "v1", "v2", "v3", "", "v5", "v6", "v7", "v8", "v9", "v10"]);
+      // LITELLM_API_KEY, LLM_API_KEY, OPENAI_API_KEY, OPENCODE_API_KEY,
+      // OPENROUTER_API_KEY, QWEN_TOKEN_PLAN_API_KEY, WORK_API_KEY,
+      // XIAOMI_TOKEN_PLAN_SGP_API_KEY, ZAI_PLATFORM_API_KEY
+      const exec = makeExecMock([
+        "v0",
+        "v1",
+        "v2",
+        "v3",
+        "",
+        "v5",
+        "v6",
+        "v7",
+        "v8",
+        "v9",
+        "v10",
+        "v11",
+        "v12",
+      ]);
       const creds = loadCredentials(CREDENTIAL_NAMES, exec);
       // 例外を投げない
-      assert.equal(creds.LLM_API_KEY, undefined, "LLM_API_KEY は undefined");
+      assert.equal(creds.LITELLM_API_KEY, undefined, "LITELLM_API_KEY は undefined");
       // 他のクレデンシャルは取得できている
       assert.equal(creds.GH_TOKEN, "v2");
       assert.equal(creds.JINA_API_KEY, "v3");
-      assert.equal(creds.OPENCODE_API_KEY, "v6");
+      assert.equal(creds.LLM_API_KEY, "v5");
+      assert.equal(creds.OPENCODE_API_KEY, "v7");
       // 警告メッセージにクレデンシャル名が含まれる
       assert.equal(warnings.length, 1);
-      assert.match(warnings[0] ?? "", /LLM_API_KEY/);
+      assert.match(warnings[0] ?? "", /LITELLM_API_KEY/);
     } finally {
       console.error = originalConsoleError;
     }
@@ -862,6 +885,8 @@ describe("loadCredentials", () => {
       "v9",
       "v10",
       "v11",
+      "v12",
+      "v13",
     ]);
     const creds = loadCredentials(CREDENTIAL_NAMES, exec);
     for (const src of CREDENTIAL_SOURCES) {
@@ -898,6 +923,16 @@ describe("CREDENTIAL_SOURCES", () => {
     // Z.AI Coding Plan(定額)と Z.AI Platform API(従量)の課金経路分離。
     const names: readonly string[] = CREDENTIAL_NAMES;
     assert.equal(names.includes("ZAI_API_KEY"), false);
+  });
+
+  it("LITELLM_API_KEY は LLM_API_KEY とは別の Keychain サービスから取得する", () => {
+    // LiteLLM ゲートウェイの鍵をローテーションするときに LLM_API_KEY を
+    // 巻き込まないよう、サービス名は Credential Key と同名で独立させる。
+    const source = CREDENTIAL_SOURCES.find((s) => s.name === "LITELLM_API_KEY");
+    assert.deepEqual(source?.args, ["find-generic-password", "-s", "LITELLM_API_KEY", "-w"]);
+    assert.equal(source?.file, "security");
+    const llmSource = CREDENTIAL_SOURCES.find((s) => s.name === "LLM_API_KEY");
+    assert.notDeepEqual(source?.args, llmSource?.args);
   });
 });
 
