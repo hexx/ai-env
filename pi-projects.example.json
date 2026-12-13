@@ -5,6 +5,7 @@
     "pi-private": {
       // このProfileでKeychainから取得し、コンテナへ渡してよいクレデンシャル。
       // OPENAI_API_KEY と ZAI_PLATFORM_API_KEY(Z.AI Platform API)を追加済み。
+      // LITELLM_API_KEY は LiteLLM ゲートウェイ(OpenAI 互換)用。LLM_API_KEY とは別枠。
       // pi 組み込み provider zai が使う ZAI_API_KEY(Z.AI Coding Plan)は対象外
       // (課金経路が違うため混線させない)。
       "credentialKeys": [
@@ -12,6 +13,7 @@
         "DEEPSEEK_API_KEY",
         "GH_TOKEN",
         "JINA_API_KEY",
+        "LITELLM_API_KEY",
         "LLM_API_KEY",
         "OPENAI_API_KEY",
         "OPENCODE_API_KEY",
@@ -42,8 +44,8 @@
       // "apiKeyEnv": "ZAI_PLATFORM_API_KEY"
     }
     // 仕事用Profileの例（非アクティブ）。
-    // WORK_API_KEYは現在のCREDENTIAL_SOURCESに登録されていないため、
-    // 実際に使う場合は取得元を別途実装してから、Profileへ追加する。
+    // WORK_API_KEY は登録済みの Credential Key で、macOS Keychain の同名サービス
+    // から取得する。使う場合は下記のコメントを外し、Keychain に登録しておく。
     // "pi-work": {
     //   "credentialKeys": [
     //     "BRAVE_SEARCH_API_KEY",
