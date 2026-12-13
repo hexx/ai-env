@@ -11,6 +11,9 @@ export interface ProjectConfig {
   provider?: string;
   model?: string;
   apiKeyEnv?: string;
+  // サンドボックスのメモリ量(例: "8g")。未指定なら container の既定
+  // (Apple Container 1 GiB / config.toml [container] memory)に委ねる。
+  memory?: string;
 }
 
 // ai-env が認識するクレデンシャル名。
@@ -91,6 +94,12 @@ export const SAFE_ENV_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/u;
 // 通さず、VALUE 内のスペース以外で分割されることはない。URL で必要になる
 // ':' '/' '@' '?' '&' '=' '#' '%' '+' を含むことができる。
 export const SAFE_ENV_PATTERN = /^[a-zA-Z0-9._:/@?&=#%+-]+$/u;
+
+// サンドボックスのメモリ量に使う単位付き表記。<1 以上の整数><b|k|m|g|t>。
+// container は裸の整数をバイトとして解釈するため、単位を必須にして
+// "4294967296" のような意図しない指定を弾く。大文字は受け付け、保存時に
+// 小文字へ正規化する(4G → 4g)。
+export const SAFE_MEMORY_PATTERN = /^\d+[bkmgt]$/iu;
 
 // OCR_LLM_EXTRA_HEADERS 用の許可文字パターン。
 // SAFE_ENV_PATTERN 相当の文字種をカンマ区切りで 1 個以上繰り返す形式。

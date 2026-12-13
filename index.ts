@@ -17,6 +17,7 @@ interface CliOptions {
   apiKeyEnv?: string;
   attach?: boolean;
   bash?: boolean;
+  memory?: string;
   model?: string;
   new?: boolean;
   provider?: string;
@@ -50,6 +51,7 @@ const main = (options: CliOptions): number => {
     // 検証エラーは handleError でメッセージ表示 + exit 1。
     const validated = validateCliOverrides({
       apiKeyEnv: options.apiKeyEnv,
+      memory: options.memory,
       model: options.model,
       provider: options.provider,
       session: options.session,
@@ -59,6 +61,7 @@ const main = (options: CliOptions): number => {
         apiKeyEnv: validated.apiKeyEnv,
         attachMode: options.attach ?? false,
         bashMode: options.bash ?? false,
+        memory: validated.memory,
         model: validated.model,
         newMode: options.new ?? false,
         provider: validated.provider,
@@ -76,10 +79,14 @@ const program = new Command();
 
 program
   .name("ai-env")
-  .description("私専用のAI開発用Dockerサンドボックス環境を簡単に起動するCLI")
+  .description("私専用のAI開発用サンドボックス環境を簡単に起動するCLI")
   .version("0.1.0")
   .option("--attach", "同じディレクトリで起動中のコンテナにアタッチする")
   .option("--bash", "pi を起動せずに bash シェルのみを起動する")
+  .option(
+    "--memory <size>",
+    "サンドボックスのメモリ量を上書きする(例: 8g / 512m)。省略時は Project 設定 memory、それも無ければ container の既定に従う",
+  )
   .option("--new", "新しいセッションで pi を起動する(デフォルトは前回セッションの続行: pi -c)")
   .option(
     "--session <id>",

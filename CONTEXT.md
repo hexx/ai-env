@@ -1,12 +1,16 @@
 # ai-env
 
-私専用の AI 開発用 Docker サンドボックスを起動する CLI のコンテキスト。ホストのマシン状態（認証情報・設定・エージェント状態）をコンテナへ安全に引き継ぎ、どのホストプロジェクトからでも同一の AI 開発環境を再現する。
+私専用の AI 開発用サンドボックスを起動する CLI のコンテキスト。ホストのマシン状態（認証情報・設定・エージェント状態）をコンテナへ安全に引き継ぎ、どのホストプロジェクトからでも同一の AI 開発環境を再現する。
 
 ## Language
 
 **Sandbox**:
-ai-env が起動する Docker コンテナ（イメージ名 `pi-sandbox`）。AI エージェントがホストを汚さずにコマンドを実行できる隔離環境。
-_Avoid_: container（文脈なしで使う場合）, VM
+ai-env が起動する Apple Container のコンテナ（イメージ名 `pi-sandbox`）。AI エージェントがホストを汚さずにコマンドを実行できる隔離環境。
+_Avoid_: container（文脈なしで使う場合）, VM, Docker コンテナ
+
+**Sandbox Memory**:
+サンドボックスに割り当てるメモリ量。`container run --memory` の値として、CLI `--memory` か Project 設定 `memory` で明示されたときだけ適用され、未指定ならランタイムの既定（Apple Container 1 GiB / `config.toml`）に委ねる。
+_Avoid_: メモリ制限（容量の上限全般と混同する）, RAM サイズ
 
 **Profile**:
 ホストプロジェクトのパスセグメントから判定されるサンドボックスの用途区分（`pi-work` / `pi-private`）。コンテナへ渡す認証情報と有効化する拡張機能を切り替える。
@@ -19,7 +23,7 @@ _Avoid_: Rust Type Kit（crates.io の同名別プロジェクト）, token kill
 ## Herdr Integration
 
 **Agent Presence**:
-herdr サーバーが各ペインで動作中のエージェントを特定した状態。フォアグラウンドプロセスのバイナリ名（`pi` 等）か、そのプロセスの環境変数 `HERDR_AGENT=<agent>` で判定される。Docker コンテナ内で動く agent はホストからプロセス名が見えないため、`HERDR_AGENT` が唯一の検出経路となる。
+herdr サーバーが各ペインで動作中のエージェントを特定した状態。フォアグラウンドプロセスのバイナリ名（`pi` 等）か、そのプロセスの環境変数 `HERDR_AGENT=<agent>` で判定される。サンドボックス内で動く agent はホストからプロセス名が見えないため、`HERDR_AGENT` が唯一の検出経路となる。
 _Avoid_: 検出（画面検出と区別するため）
 
 **Screen Detection（画面検出）**:

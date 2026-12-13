@@ -1,7 +1,7 @@
 {
   "name": "ai-env",
   "version": "0.1.0",
-  "description": "私専用のAI開発用Dockerサンドボックス環境を簡単に起動するCLI",
+  "description": "私専用のAI開発用サンドボックス環境を簡単に起動するCLI",
   "private": true,
   "bin": {
     "ai-env": "./dist/index.js"

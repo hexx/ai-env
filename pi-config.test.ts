@@ -371,6 +371,62 @@ describe("ProjectConfig - session 廃止", () => {
   });
 });
 
+// ===== ProjectConfig.memory =====
+
+describe("ProjectConfig.memory", () => {
+  const profileWith = (): Record<string, unknown> => ({
+    credentialKeys: ["OPENCODE_API_KEY"],
+    OCR_USE_ANTHROPIC: "false",
+    OCR_LLM_URL: "https://opencode.ai/zen/go/v1",
+    OCR_LLM_TOKEN_KEY: "OPENCODE_API_KEY",
+    OCR_LLM_MODEL: "mimo-v2.6-pro",
+  });
+
+  it("memory を読み込み、大文字の単位は小文字に正規化する", async () => {
+    await withTempConfig(
+      {
+        profiles: { "pi-private": profileWith() },
+        projects: {
+          "ai-env": { memory: "8G" },
+          "task-manager": { memory: "512m" },
+        },
+      },
+      () => {
+        const config = loadAiEnvConfig();
+        assert.equal(config.projects["ai-env"]?.memory, "8g");
+        assert.equal(config.projects["task-manager"]?.memory, "512m");
+      },
+    );
+  });
+
+  it("memory 未指定なら undefined(container の既定に委ねる)", async () => {
+    await withTempConfig(
+      {
+        profiles: { "pi-private": profileWith() },
+        projects: { "ai-env": {} },
+      },
+      () => {
+        const config = loadAiEnvConfig();
+        assert.equal(config.projects["ai-env"]?.memory, undefined);
+      },
+    );
+  });
+
+  it("単位なし・小数・0 の memory は拒否する", async () => {
+    for (const value of ["4096", "1.5g", "0g"]) {
+      await withTempConfig(
+        {
+          profiles: { "pi-private": profileWith() },
+          projects: { "ai-env": { memory: value } },
+        },
+        () => {
+          assert.throws(() => loadAiEnvConfig(), /memory/, `'${value}' は拒否される`);
+        },
+      );
+    }
+  });
+});
+
 // ===== OCR_LLM_EXTRA_HEADERS =====
 
 describe("ProfileConfig.OCR_LLM_EXTRA_HEADERS", () => {
