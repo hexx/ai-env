@@ -187,6 +187,13 @@ describe("buildInitScript - herdr ブリッジの PM2 縮退運用", () => {
     assert.match(script, /cleanup_herdr_bridge/);
   });
 
+  it("ホスト接続先をコンテナのデフォルトゲートウェイで上書きする", () => {
+    const script = buildInitScript(baseParams);
+    assertShellSyntax(script);
+    assert.match(script, /awk '\$2 == "00000000" \{ print \$3; exit \}' \/proc\/net\/route/);
+    assert.match(script, /if gateway=\$\(container_gateway\); then\n  HOST_IP=\$gateway\nfi/);
+  });
+
   it("PM2 と socat が使えない場合も pi 起動へ進む警告を含む", () => {
     const script = buildInitScript(baseParams);
     assertShellSyntax(script);

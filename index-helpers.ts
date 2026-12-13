@@ -175,6 +175,10 @@ export const SECRET_ENV_PATTERN = new RegExp(
  * Apple Container では host.docker.internal (Docker の特殊ホスト名) が使えないため、
  * ホスト IP を明示的にコンテナに渡す必要がある。
  *
+ * 注意: en0 の LAN IP はコンテナの vmnet から到達できないため、この値は
+ * フォールバック用。実際の socat 接続先はコンテナ側の common.sh が
+ * デフォルトゲートウェイで HOST_IP を上書きして解決する。
+ *
  * `exec` はテスト容易性のために依存性注入できるようオプション引数化している。
  * デフォルトは `node:child_process` の `execFileSync`。
  */

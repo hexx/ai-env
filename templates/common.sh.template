@@ -18,6 +18,24 @@ mkdir -p ~/.config/herdr && \
 ln -sf /home/pi/.rtk /home/pi/.config/rtk && \
 RTK_TELEMETRY_DISABLED=1 rtk init -g --agent pi
 
+# herdr ブリッジの接続先をコンテナのデフォルトゲートウェイに解決する。
+# Apple container のゲストは macOS の en0 (LAN IP) にルーティングされず、
+# ホスト側 vmnet のゲートウェイ (通常 192.168.64.1) 経由でのみ到達できる。
+# ai-env が渡す HOST_IP は en0 の IP なので、ここで実際のゲートウェイに
+# 置き換える (/proc/net/route が読めない環境では HOST_IP をそのまま使う)。
+container_gateway() {
+  local hex
+  hex=$(awk '$2 == "00000000" { print $3; exit }' /proc/net/route 2>/dev/null) || return 1
+  [ -n "$hex" ] || return 1
+  printf '%d.%d.%d.%d\n' \
+    "$((16#${hex:6:2}))" "$((16#${hex:4:2}))" \
+    "$((16#${hex:2:2}))" "$((16#${hex:0:2}))"
+}
+
+if gateway=$(container_gateway); then
+  HOST_IP=$gateway
+fi
+
 # herdr ブリッジの起動。
 # 通常は PM2 で socat を管理するが、PM2 の実行ファイルまたは pm2 start が
 # 利用できない場合は socat を直接起動して pi の起動を継続する（縮退運用）。
